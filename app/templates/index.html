@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Road Sign Reflectivity | Model Console</title>
+  <style>
+    :root { color-scheme: light; --ink:#172b3a; --muted:#627383; --line:#dbe4e9; --brand:#176b67; --soft:#eef6f5; --bg:#f5f8f8; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; }
+    header { background:#102c38; color:white; padding:24px max(24px,calc((100vw - 1120px)/2)); }
+    header p { margin:4px 0 0; color:#bad0d4; }
+    main { max-width:1120px; margin:28px auto; padding:0 20px 40px; }
+    h1 { margin:0; font-size:25px; letter-spacing:-.02em; }
+    h2 { margin:0 0 16px; font-size:18px; }
+    .layout { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(300px,.8fr); gap:20px; align-items:start; }
+    .card { background:white; border:1px solid var(--line); border-radius:14px; padding:22px; box-shadow:0 5px 20px #1833440a; }
+    .metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:20px; }
+    .metric { border:1px solid var(--line); border-radius:10px; padding:14px; background:#fbfdfd; }
+    .metric-label { color:var(--muted); font-size:13px; }
+    .metric-value { margin-top:6px; font-size:20px; font-weight:700; }
+    .metric-state { margin-top:2px; color:var(--muted); font-size:12px; }
+    .muted { color:var(--muted); }
+    .upload { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:16px 0; }
+    input[type=file] { max-width:100%; padding:10px; border:1px dashed #9fb2bd; border-radius:8px; background:#fbfdfd; }
+    button { border:0; border-radius:8px; background:var(--brand); color:white; font-weight:650; padding:11px 17px; cursor:pointer; }
+    button:disabled { opacity:.55; cursor:wait; }
+    .notice { min-height:24px; color:var(--muted); }
+    .notice.error { color:#a33333; }
+    canvas { display:block; max-width:100%; height:auto; margin-top:14px; border-radius:8px; background:#eef2f3; }
+    .empty { display:grid; min-height:220px; place-items:center; margin-top:14px; padding:24px; border:1px dashed var(--line); border-radius:8px; color:var(--muted); text-align:center; }
+    .summary { display:flex; flex-wrap:wrap; gap:10px 18px; margin:8px 0 14px; }
+    .summary strong { color:var(--ink); }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th,td { padding:9px 7px; border-bottom:1px solid var(--line); text-align:left; vertical-align:top; }
+    th { color:var(--muted); font-weight:600; }
+    .note { margin:14px 0 0; padding:11px 13px; border-radius:8px; background:var(--soft); color:#3f6260; font-size:13px; }
+    @media(max-width:800px) { .layout { grid-template-columns:1fr; } .metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:420px) { .metrics { grid-template-columns:1fr 1fr; } .metric-value { font-size:17px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Road Sign Reflectivity</h1>
+    <p>Local image inference and evaluation summary</p>
+  </header>
+  <main>
+    <section class="card" aria-labelledby="eval-heading">
+      <h2 id="eval-heading">Model evaluation</h2>
+      <div id="evaluation-metrics" class="metrics" aria-live="polite">
+        <div class="metric"><div class="metric-label">mAP50</div><div class="metric-value">Loading…</div></div>
+      </div>
+      <p id="evaluation-note" class="muted"></p>
+    </section>
+
+    <div class="layout" style="margin-top:20px">
+      <section class="card" aria-labelledby="predict-heading">
+        <h2 id="predict-heading">Run a prediction</h2>
+        <p class="muted">Choose a road sign image from this device. The image stays in your browser and is sent to the local Flask service for inference.</p>
+        <form id="predict-form">
+          <div class="upload">
+            <input id="image-file" name="file" type="file" accept="image/*" required>
+            <button id="submit-button" type="submit">Run prediction</button>
+          </div>
+        </form>
+        <div id="message" class="notice" role="status" aria-live="polite">Select an image to begin.</div>
+        <div id="image-empty" class="empty">Your selected image and detection boxes will appear here.</div>
+        <canvas id="result-canvas" hidden aria-label="Uploaded image with predicted detection boxes"></canvas>
+      </section>
+
+      <section class="card" aria-labelledby="result-heading">
+        <h2 id="result-heading">Prediction result</h2>
+        <div id="result-empty" class="muted">Run a prediction to see detected classes, confidence, and box coordinates.</div>
+        <div id="result" hidden>
+          <div class="summary">
+            <span>Detections: <strong id="detection-count">0</strong></span>
+            <span>Inference: <strong id="inference-time">—</strong></span>
+          </div>
+          <p class="muted">Run ID: <code id="run-id"></code></p>
+          <div style="overflow-x:auto">
+            <table>
+              <thead><tr><th>Class</th><th>Confidence</th><th>Box (x1, y1, x2, y2)</th></tr></thead>
+              <tbody id="detections"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+  <script>
+    const metricsHost = document.getElementById('evaluation-metrics');
+    const metricsNote = document.getElementById('evaluation-note');
+    const fileInput = document.getElementById('image-file');
+    const canvas = document.getElementById('result-canvas');
+    const ctx = canvas.getContext('2d');
+    const message = document.getElementById('message');
+    const button = document.getElementById('submit-button');
+    let selectedImage = null;
+
+    function showMetrics(data) {
+      metricsHost.replaceChildren();
+      for (const metric of (data.metrics || [])) {
+        const card = document.createElement('div'); card.className = 'metric';
+        const label = document.createElement('div'); label.className = 'metric-label'; label.textContent = metric.label;
+        const value = document.createElement('div'); value.className = 'metric-value';
+        value.textContent = Number.isFinite(metric.value) ? `${(metric.value * 100).toFixed(1)}%` : '—';
+        const state = document.createElement('div'); state.className = 'metric-state'; state.textContent = metric.status || 'Reported';
+        card.append(label, value, state); metricsHost.append(card);
+      }
+      metricsNote.textContent = data.note || (data.status === 'evaluated' ? `Source: ${data.source || 'evaluation metrics file'}` : 'No validation metrics have been recorded yet. Values are intentionally shown as unavailable, not as zero.');
+    }
+
+    fetch('/api/evaluation').then(r => r.json()).then(showMetrics).catch(() => {
+      showMetrics({metrics: [], note: 'Evaluation metrics could not be loaded.'});
+    });
+
+    function drawImage(detections = []) {
+      if (!selectedImage) return;
+      canvas.width = selectedImage.naturalWidth; canvas.height = selectedImage.naturalHeight;
+      ctx.drawImage(selectedImage, 0, 0);
+      const scale = Math.max(2, canvas.width / 500);
+      ctx.lineWidth = scale; ctx.font = `bold ${Math.max(14, 13 * scale)}px system-ui`;
+      for (const d of detections) {
+        const [x1,y1,x2,y2] = d.bbox_xyxy;
+        ctx.strokeStyle = '#18d6a1'; ctx.fillStyle = '#18d6a1';
+        ctx.strokeRect(x1,y1,x2-x1,y2-y1);
+        const label = `${d.class_name} ${(d.confidence * 100).toFixed(1)}%`;
+        const textWidth = ctx.measureText(label).width;
+        const top = Math.max(0, y1 - 24 * scale);
+        ctx.fillRect(x1, top, textWidth + 12 * scale, 23 * scale);
+        ctx.fillStyle = '#082b28'; ctx.fillText(label, x1 + 6 * scale, top + 17 * scale);
+      }
+      canvas.hidden = false; document.getElementById('image-empty').hidden = true;
+    }
+
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files[0]; if (!file) return;
+      if (selectedImage) URL.revokeObjectURL(selectedImage.src);
+      selectedImage = new Image();
+      selectedImage.onload = () => drawImage(); selectedImage.src = URL.createObjectURL(file);
+      document.getElementById('result').hidden = true;
+      document.getElementById('result-empty').hidden = false;
+      message.className = 'notice'; message.textContent = `Selected ${file.name}`;
+    });
+
+    document.getElementById('predict-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const file = fileInput.files[0];
+      if (!file) { message.className = 'notice error'; message.textContent = 'Choose an image file first.'; return; }
+      button.disabled = true; message.className = 'notice'; message.textContent = 'Running inference…';
+      try {
+        const form = new FormData(); form.append('file', file);
+        const response = await fetch('/predict', {method:'POST', body:form});
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+        document.getElementById('detection-count').textContent = data.num_detections;
+        document.getElementById('inference-time').textContent = `${data.inference_time_sec}s`;
+        document.getElementById('run-id').textContent = data.run_id;
+        const rows = document.getElementById('detections'); rows.replaceChildren();
+        for (const d of data.detections) {
+          const row = document.createElement('tr');
+          for (const text of [d.class_name, `${(d.confidence * 100).toFixed(1)}%`, d.bbox_xyxy.map(n => Number(n).toFixed(1)).join(', ')]) {
+            const cell = document.createElement('td'); cell.textContent = text; row.append(cell);
+          }
+          rows.append(row);
+        }
+        drawImage(data.detections);
+        document.getElementById('result').hidden = false;
+        document.getElementById('result-empty').hidden = true;
+        message.textContent = 'Prediction completed successfully.';
+      } catch (error) {
+        message.className = 'notice error'; message.textContent = error.message;
+      } finally { button.disabled = false; }
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,44 @@
+{
+  "status": "checkpoint_metrics",
+  "source": "models/best.pt train_metrics checkpoint metadata",
+  "value_format": "ratio",
+  "metrics": [
+    {
+      "key": "map50",
+      "label": "mAP50",
+      "value": 0.80462,
+      "status": "Checkpoint validation"
+    },
+    {
+      "key": "map50_95",
+      "label": "mAP50-95",
+      "value": 0.66929,
+      "status": "Checkpoint validation"
+    },
+    {
+      "key": "precision",
+      "label": "Precision",
+      "value": 0.80939,
+      "status": "Checkpoint validation"
+    },
+    {
+      "key": "recall",
+      "label": "Recall",
+      "value": 0.71984,
+      "status": "Checkpoint validation"
+    },
+    {
+      "key": "map45_90",
+      "label": "mAP45-90",
+      "value": null,
+      "status": "Not reported"
+    },
+    {
+      "key": "accuracy",
+      "label": "Accuracy",
+      "value": null,
+      "status": "Not recorded"
+    }
+  ],
+  "note": "mAP50, mAP50-95, precision, and recall are read from the trained checkpoint's embedded validation metrics. mAP45-90 was not recorded. Accuracy is not present in the checkpoint; object detection accuracy requires a documented evaluation definition."
+}

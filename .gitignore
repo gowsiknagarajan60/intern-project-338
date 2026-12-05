@@ -1,0 +1,7 @@
+
+.venv/
+mlruns/
+mlflow.db
+*.log
+__pycache__/
+*.py[cod]

@@ -1,0 +1,32 @@
+groups:
+  - name: project_338_mlops_alerts
+    rules:
+      - alert: HighInferenceLatency
+        expr: histogram_quantile(0.95, sum(rate(road_sign_inference_duration_seconds_bucket[1m])) by (le)) > 2.0
+        for: 30s
+        labels:
+          severity: warning
+          project: project_338
+        annotations:
+          summary: "High YOLO inference latency on project_338"
+          description: "95th percentile inference latency is above 2.0s."
+
+      - alert: LowDetectionConfidence
+        expr: road_sign_last_avg_confidence < 0.35 and road_sign_last_avg_confidence > 0
+        for: 30s
+        labels:
+          severity: warning
+          project: project_338
+        annotations:
+          summary: "Low detection confidence detected"
+          description: "Average confidence on recent detections dropped below 0.35."
+
+      - alert: FlaskInferenceErrors
+        expr: increase(road_sign_inference_requests_total{status="500"}[1m]) > 0
+        for: 10s
+        labels:
+          severity: critical
+          project: project_338
+        annotations:
+          summary: "Flask inference endpoint returning 500 errors"
+          description: "One or more 500 errors occurred on /predict."

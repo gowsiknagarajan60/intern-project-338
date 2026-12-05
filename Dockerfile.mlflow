@@ -1,0 +1,4 @@
+FROM ghcr.io/mlflow/mlflow:v2.17.0
+
+# MLflow's base image omits the PostgreSQL DBAPI driver.
+RUN python -m pip install --no-cache-dir psycopg2-binary==2.9.10
