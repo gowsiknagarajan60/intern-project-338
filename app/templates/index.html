@@ -77,6 +77,12 @@
             <span>Inference: <strong id="inference-time">—</strong></span>
           </div>
           <p class="muted">Run ID: <code id="run-id"></code></p>
+          <p class="muted">Saved artifacts:
+            <a id="annotated-download" href="#">Annotated image</a> ·
+            <a id="json-download" href="#">Detection JSON</a> ·
+            <a id="csv-download" href="#">Detection CSV</a>
+          </p>
+          <div id="maintenance-alerts" role="status" hidden></div>
           <div style="overflow-x:auto">
             <table>
               <thead><tr><th>Class</th><th>Confidence</th><th>Box (x1, y1, x2, y2)</th></tr></thead>
@@ -156,6 +162,18 @@
         document.getElementById('detection-count').textContent = data.num_detections;
         document.getElementById('inference-time').textContent = `${data.inference_time_sec}s`;
         document.getElementById('run-id').textContent = data.run_id;
+        document.getElementById('annotated-download').href = data.artifacts.annotated_image;
+        document.getElementById('json-download').href = data.artifacts.detections_json;
+        document.getElementById('csv-download').href = data.artifacts.detections_csv;
+        const alerts = document.getElementById('maintenance-alerts');
+        alerts.replaceChildren();
+        alerts.hidden = !data.maintenance_alerts.length;
+        for (const alert of data.maintenance_alerts) {
+          const item = document.createElement('p');
+          item.className = 'note';
+          item.textContent = `Maintenance alert: ${alert.message} (${alert.class_name}, ${(alert.confidence * 100).toFixed(1)}% confidence)`;
+          alerts.append(item);
+        }
         const rows = document.getElementById('detections'); rows.replaceChildren();
         for (const d of data.detections) {
           const row = document.createElement('tr');

@@ -1,9 +1,10 @@
 import io
+import csv
 import json
 import os
 import time
 from pathlib import Path
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_from_directory
 from PIL import Image
 from prometheus_client import Counter, Gauge, Histogram, generate_latest, CONTENT_TYPE_LATEST
 from ultralytics import YOLO
@@ -41,6 +42,7 @@ LAST_AVG_CONFIDENCE = Gauge(
 model = YOLO(MODEL_PATH)
 lineage = MarquezLineageEmitter(marquez_url=MARQUEZ_URL, namespace="project_338")
 EVALUATION_METRICS_PATH = Path(__file__).with_name("evaluation_metrics.json")
+ARTIFACTS_DIR = Path(__file__).resolve().parent.parent / "artifacts"
 
 
 @app.route("/", methods=["GET"])
@@ -60,6 +62,11 @@ def health():
 @app.route("/metrics", methods=["GET"])
 def metrics():
     return generate_latest(), 200, {"Content-Type": CONTENT_TYPE_LATEST}
+
+
+@app.route("/artifacts/<path:filename>", methods=["GET"])
+def download_artifact(filename):
+    return send_from_directory(ARTIFACTS_DIR, filename, as_attachment=True)
 
 
 @app.route("/api/evaluation", methods=["GET"])
@@ -129,6 +136,9 @@ def predict():
         with INFERENCE_LATENCY.time():
             results = model.predict(source=image, conf=CONF_THRESHOLD, verbose=False)
 
+        if not results:
+            raise RuntimeError("The model returned no prediction result for this image")
+
         detections = []
         confidences = []
 
@@ -154,6 +164,52 @@ def predict():
             LAST_AVG_CONFIDENCE.set(0.0)
 
         elapsed = round(time.perf_counter() - start_time, 4)
+        ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
+        annotated_name = f"{run_id}_annotated.png"
+        detections_name = f"{run_id}_detections.json"
+        csv_name = f"{run_id}_detections.csv"
+        annotated_bgr = results[0].plot()
+        Image.fromarray(annotated_bgr[:, :, ::-1]).save(ARTIFACTS_DIR / annotated_name)
+        artifact_payload = {
+            "run_id": run_id,
+            "input_filename": filename,
+            "model": os.path.basename(MODEL_PATH),
+            "confidence_threshold": CONF_THRESHOLD,
+            "inference_time_sec": elapsed,
+            "num_detections": len(detections),
+            "detections": detections,
+        }
+        (ARTIFACTS_DIR / detections_name).write_text(
+            json.dumps(artifact_payload, indent=2), encoding="utf-8"
+        )
+        with (ARTIFACTS_DIR / csv_name).open("w", newline="", encoding="utf-8") as csv_file:
+            writer = csv.DictWriter(
+                csv_file,
+                fieldnames=["run_id", "input_filename", "class_id", "class_name", "confidence", "x1", "y1", "x2", "y2"],
+            )
+            writer.writeheader()
+            for detection in detections:
+                x1, y1, x2, y2 = detection["bbox_xyxy"]
+                writer.writerow({
+                    "run_id": run_id,
+                    "input_filename": filename,
+                    "class_id": detection["class_id"],
+                    "class_name": detection["class_name"],
+                    "confidence": detection["confidence"],
+                    "x1": x1,
+                    "y1": y1,
+                    "x2": x2,
+                    "y2": y2,
+                })
+        maintenance_alerts = [
+            {
+                "class_name": detection["class_name"],
+                "confidence": detection["confidence"],
+                "message": "Non-reflective road sign detected; schedule inspection and maintenance.",
+            }
+            for detection in detections
+            if detection["class_name"].strip().lower().replace("_", "-") == "non-reflective"
+        ]
         REQUEST_COUNT.labels(endpoint="/predict", status="200").inc()
 
         lineage.emit_inference_event(
@@ -170,6 +226,12 @@ def predict():
             "inference_time_sec": elapsed,
             "num_detections": len(detections),
             "detections": detections,
+            "artifacts": {
+                "annotated_image": f"/artifacts/{annotated_name}",
+                "detections_json": f"/artifacts/{detections_name}",
+                "detections_csv": f"/artifacts/{csv_name}",
+            },
+            "maintenance_alerts": maintenance_alerts,
         }), 200
 
     except Exception as exc:
@@ -186,4 +248,4 @@ def predict():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=8000, debug=False)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "8000")), debug=False)
