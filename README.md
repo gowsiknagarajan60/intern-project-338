@@ -77,7 +77,20 @@ python -m streamlit run .\app.py
 
 ## Framework alternatives
 
-The included interface uses Streamlit. To use FastAPI, retain `src/inference.py`, add `fastapi` and `uvicorn[standard]` to requirements, expose a `POST /predict` endpoint accepting an `UploadFile`, call `get_detector().predict(await file.read(), confidence=..., iou=...)`, and return the detection fields plus a base64 PNG or separate image response. FastAPI provides an interactive endpoint page at `/docs`. For Flask, add `flask`, create a Jinja2 form with an image upload and confidence input, call the same `predict` method on the uploaded bytes, and render its returned detections and annotated image. The inference module is independent of Streamlit so it can be reused by either framework.
+The default is Streamlit. Complete alternatives are also included as `app_fastapi.py` and `app_flask.py`; both reuse the same inference module. Install the optional pinned dependencies, then run one of these instead of Streamlit:
+
+```powershell
+python -m pip install -r .\requirements-alternatives.txt
+python -m uvicorn app_fastapi:app --reload
+```
+
+Open `http://127.0.0.1:8000/docs` to upload an image to FastAPI's `POST /predict` endpoint and inspect the JSON result (including a base64 annotated PNG). Or launch Flask:
+
+```powershell
+python .\app_flask.py
+```
+
+Open `http://127.0.0.1:5000` for its Jinja upload form, confidence and IoU controls, results table, and annotated image.
 
 ## Git workflow
 

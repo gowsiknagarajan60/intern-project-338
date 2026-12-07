@@ -1,0 +1,5 @@
+# Install this in addition to requirements.txt only if using the alternate apps.
+fastapi==0.165.2
+uvicorn[standard]==0.55.0
+python-multipart==0.0.21
+Flask==3.1.3
