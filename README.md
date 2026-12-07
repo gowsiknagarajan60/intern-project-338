@@ -21,10 +21,10 @@ If the terminal is already in the inner project folder, run:
 .\run_web.ps1
 ```
 
-Open `http://localhost:8000`. To select another port or confidence threshold:
+Open `http://localhost:8001`. To select another port or confidence threshold:
 
 ```powershell
-.\run_web.ps1 -Port 8001 -Confidence 0.35
+.\run_web.ps1 -Port 8002 -Confidence 0.35
 ```
 
 The launcher uses `models\best.pt`, checks the Python dependencies, and runs Flask. If dependencies need to be installed in the project environment:
